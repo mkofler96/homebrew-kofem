@@ -1,0 +1,61 @@
+# KoFEM runner
+
+[KoFEM](https://github.com/mkofler96/KoFEM) on your own computer, for the simulations of your
+KoFEM OS. It asks there for what you and your agents want simulated, solves it, and brings the
+result back. Nothing has to reach your computer from outside.
+
+```bash
+brew install mkofler96/kofem/kofem-runner
+```
+
+In KoFEM OS, under **People and agents**, choose **Edit** and **Add a runner**. It shows an address
+and a code:
+
+```bash
+kofem-runner login <address> <code>
+```
+
+```bash
+brew services start kofem-runner
+```
+
+From then on it starts with your Mac.
+
+| | |
+| --- | --- |
+| `kofem-runner status` | what it is doing |
+| `kofem-runner pause`, `resume` | take no new simulation, or again |
+| `kofem-runner login` | sign in again, when `status` asks for it |
+| `kofem-runner logout` | forget KoFEM OS here |
+| `brew upgrade kofem-runner` | the newest version |
+
+It keeps the Mac awake while it solves, and lets your other programs go first. Its log is
+`$(brew --prefix)/var/log/kofem-runner.log`.
+
+## What it may do
+
+- A job is data: a STEP file, materials, supports and loads. The only program it starts is the KoFEM
+  that was installed with it, which reads the part inside WebAssembly.
+- It makes its own key, which stays in your keychain. **Remove** in KoFEM OS ends it at once.
+- Who takes over your KoFEM OS can send it false jobs and read what comes out, but not run a program
+  on your computer. Who may push to this repository can: a new version runs on every runner.
+
+## For those who change it
+
+It is TypeScript, run by [Bun](https://bun.com), and has no dependencies. What it says to KoFEM OS is
+in KoFEM OS's `pdm/README.md`, under Runners.
+
+```bash
+bun install && bun run typecheck && bun test
+```
+
+The tests run the program against a stand-in for KoFEM OS and Cloudflare Access. CI also installs
+it on a Mac with Homebrew and has it solve a cantilever.
+
+**A new version**
+
+1. Raise `version` in `package.json`, and put the commit of KoFEM it has in `KOFEM`. Merge.
+2. Run the workflow **Release** on `main`. It builds KoFEM from its source and publishes the package.
+3. Merge the formula for it: download the package and run `scripts/formula.sh <package>`.
+
+AGPL-3.0-or-later, as KoFEM.
