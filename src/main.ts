@@ -4,6 +4,7 @@ import { hostname } from "node:os";
 import { isAsked, signIn } from "./access.ts";
 import { Refused, SignedOut } from "./errors.ts";
 import { forget, isDoing, isPaused, isTried, keep, kept, pause, resume } from "./kept.ts";
+import { limit, limits, told } from "./limits.ts";
 import { run } from "./run.ts";
 import { newKey, serverOf } from "./server.ts";
 import { VERSION } from "./version.ts";
@@ -14,6 +15,7 @@ const HELP = `kofem-runner ${VERSION.runner}, with KoFEM ${VERSION.kofem}
   login                   sign in again
   status                  what it is doing
   pause, resume           take no new simulation, or again
+  limit                   what it may take of this computer: limit memory 6, limit hours 20-7
   logout                  forget KoFEM OS here
   run                     simulate, until it is stopped
 
@@ -59,6 +61,7 @@ async function status(): Promise<void> {
   const me = await kept();
   console.log(me === null ? "Not signed in." : `${me.name}, for ${me.address}`);
   console.log(isDoing() ?? `Not running${isPaused() ? ", and paused" : ""}. Start it with: brew services start kofem-runner`);
+  console.log(told(limits()));
 }
 
 const [command, ...rest] = process.argv.slice(2);
@@ -71,6 +74,7 @@ const commands: Record<string, () => unknown> = {
   status,
   pause: () => (pause(), console.log("Paused. What it is doing now is still finished.")),
   resume: () => (resume(), console.log("Takes work again.")),
+  limit: () => (limit(rest[0], rest[1]), console.log(told(limits()))),
   run,
   "--version": () => console.log(`${VERSION.runner} (KoFEM ${VERSION.kofem})`),
 };

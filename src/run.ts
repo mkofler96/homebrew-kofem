@@ -2,6 +2,7 @@
 
 import { Over, Removed, SignedOut } from "./errors.ts";
 import { doing, isPaused, keep, kept, notRunning } from "./kept.ts";
+import { limits, restsUntil } from "./limits.ts";
 import { serverOf, type Server } from "./server.ts";
 import { solve } from "./solve.ts";
 import { VERSION } from "./version.ts";
@@ -36,6 +37,12 @@ export async function run(): Promise<void> {
       await until(() => !isPaused());
       continue;
     }
+    const from = restsUntil(limits());
+    if (from !== null) {
+      say(`Rests until ${from}`);
+      await until(() => isPaused() || restsUntil(limits()) !== from);
+      continue;
+    }
     // Somebody may have signed in again, or to another KoFEM OS.
     const me = await kept();
     if (me === null) {
@@ -51,9 +58,9 @@ export async function run(): Promise<void> {
       });
       mine = JSON.stringify(me);
     }
-    // Pausing counts at once, not after the next job.
+    // Pausing and the hours count at once, not after the next job.
     const paused = new AbortController();
-    const looks = setInterval(() => isPaused() && paused.abort(), LOOKS);
+    const looks = setInterval(() => (isPaused() || restsUntil(limits()) !== null) && paused.abort(), LOOKS);
     try {
       if (wait === LOOKS) say("Waiting for work");
       const next = await server.work(VERSION.kofem, AbortSignal.any([ends.signal, paused.signal])).finally(() => clearInterval(looks));

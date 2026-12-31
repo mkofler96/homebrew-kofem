@@ -30,13 +30,13 @@ const folder = elsewhere ?? join(homedir(), isMac ? "Library/Application Support
 const entry = { service: elsewhere === undefined ? "kofem-runner" : `kofem-runner ${elsewhere}`, name: "runner" };
 const at = (file: string) => join(folder, file);
 
-function write(file: string, text: string): void {
+export function write(file: string, text: string): void {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   // Whole or not at all, also when the power goes.
   writeFileSync(at(`${file}.new`), text, { mode: 0o600 });
   renameSync(at(`${file}.new`), at(file));
 }
-const read = (file: string): string | null => (existsSync(at(file)) ? readFileSync(at(file), "utf8") : null);
+export const read = (file: string): string | null => (existsSync(at(file)) ? readFileSync(at(file), "utf8") : null);
 
 // Elsewhere than on a Mac there may be no keychain: a file only its owner can read.
 export async function kept(): Promise<Kept | null> {

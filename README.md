@@ -8,8 +8,8 @@ result back. Nothing has to reach your computer from outside.
 brew install mkofler96/kofem/kofem-runner
 ```
 
-In KoFEM OS, under **People and agents**, choose **Edit** and **Add a runner**. It shows an address
-and a code:
+In KoFEM OS, under **People and agents**, choose **Edit** and **Add a runner**. It shows one command
+to paste into Terminal, which installs the runner, signs it in and starts it. By hand these are:
 
 ```bash
 kofem-runner login <address> <code>
@@ -25,11 +25,15 @@ From then on it starts with your Mac.
 | --- | --- |
 | `kofem-runner status` | what it is doing |
 | `kofem-runner pause`, `resume` | take no new simulation, or again |
+| `kofem-runner limit memory 6` | at most 6 GB for a simulation; one that needs more fails and says so |
+| `kofem-runner limit hours 20-7` | begin simulations only between 20:00 and 7:00; one that has begun is finished |
+| `kofem-runner limit memory off`, `hours off` | no such limit |
 | `kofem-runner login` | sign in again, when `status` asks for it |
 | `kofem-runner logout` | forget KoFEM OS here |
-| `brew upgrade kofem-runner` | the newest version |
+| `brew upgrade kofem-runner`, then `brew services restart kofem-runner` | the newest version |
 
-It keeps the Mac awake while it solves, and lets your other programs go first. Its log is
+It keeps the Mac awake while it solves, and lets your other programs go first. KoFEM works on about
+one processor, one simulation at a time, and nothing of it stays on the disk. Its log is
 `$(brew --prefix)/var/log/kofem-runner.log`.
 
 ## What it may do

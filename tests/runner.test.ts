@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { restsUntil } from "../src/limits.ts";
 import { job, solve, standIn, STEP } from "./stand-in.ts";
 
 const open: (() => unknown)[] = [];
@@ -200,4 +201,38 @@ test("removed in KoFEM OS, it says so and asks no more", async () => {
   const { asked } = at;
   await Bun.sleep(1500);
   expect(at.asked).toBe(asked);
+});
+
+test("a simulation that takes more memory than its owner gives it is ended, and the next is done", async () => {
+  const { at, run, cli } = await inside();
+  expect((await cli("limit")).text).toBe("No limits.");
+  expect((await cli("limit", "memory", "1")).text).toBe("Limits: at most 1 GB of memory.");
+  at.waiting.push(job("heavy"), job("part"));
+  run();
+  await until(() => at.ends.length === 2, 12);
+  expect(at.ends.map(({ error }) => error ?? null)).toEqual([expect.stringContaining("more than 1 GB of memory"), null]);
+}, 15_000);
+
+test("outside its hours it rests, and begins once they are changed", async () => {
+  const { at, run, cli } = await inside();
+  const hour = new Date().getHours();
+  await cli("limit", "hours", `${(hour + 2) % 24}-${(hour + 3) % 24}`);
+  at.waiting.push(job("part"));
+  run();
+  await until(async () => (await cli("status")).text.includes(`Rests until ${(hour + 2) % 24}:00`));
+  expect(at.ends).toHaveLength(0);
+  expect((await cli("limit", "hours", "off")).text).toBe("No limits.");
+  await until(() => at.ends.length);
+});
+
+test("the hours may go past midnight, and what is no limit is refused and changes nothing", async () => {
+  const at = (hours: number, minutes = 0) => new Date(2026, 5, 1, hours, minutes);
+  const night = { hours: { from: 20 * 60 + 30, to: 7 * 60 } };
+  expect([at(20, 29), at(20, 30), at(3), at(6, 59), at(7), at(12)].map((now) => restsUntil(night, now))).toEqual(["20:30", null, null, null, "20:30", "20:30"]);
+  const day = { hours: { from: 8 * 60, to: 17 * 60 } };
+  expect([at(7, 59), at(8), at(17)].map((now) => restsUntil(day, now))).toEqual(["8:00", null, "8:00"]);
+  const { cli } = computer();
+  await cli("limit", "hours", "20:30-24");
+  for (const wrong of [["memory", "0.5"], ["memory", "much"], ["memory"], ["hours", "25-7"], ["hours", "7-7"], ["hours", "20"], ["disk", "5"]]) expect((await cli("limit", ...wrong)).code).toBe(1);
+  expect((await cli("limit")).text).toBe("Limits: begins only between 20:30 and 0:00.");
 });

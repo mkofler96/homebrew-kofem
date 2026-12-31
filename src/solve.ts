@@ -6,11 +6,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { constants, setPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Over, Refused } from "./errors.ts";
+import { limits } from "./limits.ts";
 import type { Job, Server } from "./server.ts";
 
 const KOFEM = process.env.KOFEM_HEADLESS ?? join(import.meta.dir, "../kofem/kofem.js");
 /** In milliseconds: how often it says that it is still there. After two minutes KoFEM OS gives it up. */
 const ALIVE = 30_000;
+/** How often it is seen how much it takes, of the disk and of memory. */
 const SIZE = 1000;
 /** How long the network may be gone before what was solved is given up. */
 const GONE = 10 * 60_000;
@@ -93,6 +95,12 @@ async function run(job: Job, at: ReturnType<Server["job"]>, folder: string, say:
   const late = setTimeout(() => kill(new Refused(`It took longer than ${Math.round(job.limits.seconds / 60)} minutes, which is the limit`)), job.limits.seconds * 1000);
   const isLarge = () => existsSync(files.out) && Bun.file(files.out).size > job.limits.bytes && kill(new Refused(`Its result is larger than ${Math.round(job.limits.bytes / 1e6)} MB, which is the limit`));
   const large = setInterval(isLarge, SIZE);
+  const { memory } = limits();
+  const heavy = memory === undefined ? undefined : setInterval(() => {
+    // Of the process, in kB. Nothing, once it has ended.
+    const taken = Number(Bun.spawnSync(["/bin/ps", "-o", "rss=", "-p", String(kofem.pid)]).stdout.toString());
+    if (taken * 1024 > memory * 1e9) kill(new Refused(`It took more than ${memory} GB of memory, which is the limit on this computer. Larger elements (max_size), or order 1, take less`));
+  }, SIZE);
   let answer: Record<string, unknown> | null = null;
   try {
     const log = new Response(kofem.stderr).text();
@@ -122,6 +130,7 @@ async function run(job: Job, at: ReturnType<Server["job"]>, folder: string, say:
   } finally {
     clearInterval(alive);
     clearInterval(large);
+    clearInterval(heavy);
     clearTimeout(late);
     stopped.removeEventListener("abort", stop);
     kofem.kill("SIGKILL");

@@ -4,6 +4,11 @@ const job = await Bun.file(process.argv[2]!).json();
 const say = (what: object) => console.log(JSON.stringify(what));
 say({ stage: "Meshing" });
 if (job.name === "slow") for (let i = 0; i < 300; i++, await Bun.sleep(200)) say({ stage: `Solving ${i}` });
+if (job.name === "heavy") {
+  const held = new Uint8Array(1_300_000_000).fill(7);
+  await Bun.sleep(6000);
+  say({ stage: `Holds ${held.length}` });
+}
 if (job.name === "crash") {
   console.error("out of memory");
   process.exit(3);
