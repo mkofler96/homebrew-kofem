@@ -5,6 +5,12 @@ set -euxo pipefail
 cd "$(dirname "$0")/.."
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 
+# The published one, by the command in README.md.
+brew install mkofler96/kofem/kofem-runner
+kofem-runner --version
+brew uninstall kofem-runner
+brew untap mkofler96/kofem
+
 package="$(ls "$PWD"/dist/*.tar.gz)"
 ./scripts/formula.sh "$package" "file://$package"
 brew tap-new --no-git kofem/tried
