@@ -27,4 +27,5 @@ cp -R "$source/web/dist/headless" "dist/$name/kofem"
 cp "$source/THIRD-PARTY-LICENSES.md" "dist/$name/kofem/"
 printf '{"runner":"%s","kofem":"%s","commit":"%s"}\n' "$version" "$kofem" "$commit" > "dist/$name/kofem/version.json"
 tar -C dist -czf "dist/$name.tar.gz" "$name"
+cp "$source/examples/gallery/site/cantilever-beam.step" dist/
 echo "dist/$name.tar.gz"

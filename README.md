@@ -54,8 +54,8 @@ it on a Mac with Homebrew and has it solve a cantilever.
 
 **A new version**
 
-1. Raise `version` in `package.json`, and put the commit of KoFEM it has in `KOFEM`. Merge.
-2. Run the workflow **Release** on `main`. It builds KoFEM from its source and publishes the package.
-3. Merge the formula for it: download the package and run `scripts/formula.sh <package>`.
+1. Raise `version` in `package.json`, and put the commit of KoFEM it has in `KOFEM`. Merge: CI
+   builds KoFEM from its source, tries the package on a Mac and publishes it.
+2. Download that package, run `scripts/formula.sh <package>`, and merge the formula.
 
 AGPL-3.0-or-later, as KoFEM.
