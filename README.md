@@ -38,8 +38,8 @@ one processor, one simulation at a time, and nothing of it stays on the disk. It
 
 ## What it may do
 
-- A job is data: a STEP file, materials, supports and loads. The only program it starts is the KoFEM
-  that was installed with it, which reads the part inside WebAssembly.
+- A job is data: a STEP file, and a study file with its materials, supports and loads. The only
+  program it starts is the KoFEM that was installed with it, which reads the part inside WebAssembly.
 - It makes its own key, which stays in your keychain. **Remove** in KoFEM OS ends it at once.
 - Who takes over your KoFEM OS can send it false jobs and read what comes out, but not run a program
   on your computer. Who may push to this repository can: a new version runs on every runner.

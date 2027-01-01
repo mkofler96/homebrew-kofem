@@ -25,13 +25,22 @@ async function answerTo(asked: object): Promise<any> {
 try {
   const steel = { name: "Steel", young: 210_000, poisson: 0.3, density: 7.85e-9 };
   const more = { step: { sha256: new Bun.CryptoHasher("sha256").update(step).digest("hex") }, materials: [steel], limits: { seconds: 80, bytes: 1e9 } };
-  const { faces } = await answerTo(job("Cantilever", more));
-  const face = (x: number): number => faces.find(({ from, to }: { from: number[]; to: number[] }) => from[0] === x && to[0] === x).face;
-  const setup = {
-    suppressed: [], apart: [], maxSize: 25, minSize: null, order: 2,
-    supports: [{ name: "Clamp", faces: [face(0)], directions: ["x", "y", "z"] }], loads: [{ name: "Tip", faces: [face(1000)], force: [0, -10_000, 0] }],
-  };
-  const { mesh, results } = await answerTo(job("Cantilever", { ...more, kind: "solve", faces: undefined, setup }));
+  const { study } = await answerTo(job("Cantilever", more));
+  // As an agent does: what the begun study has, and after it where it is held and loaded.
+  const id = () => crypto.randomUUID();
+  const on = (x: number) => `[{ at: { value: [${x}, 50, 50], unit: mm } }]`;
+  const zero = "{ value: 0, unit: mm }";
+  const added = `
+regions:
+  - { id: ${id()}, name: Wall, faces: ${on(0)} }
+  - { id: ${id()}, name: End, faces: ${on(1000)} }
+supports:
+  - { id: ${id()}, name: Clamp, region: Wall, displacement: { x: ${zero}, y: ${zero}, z: ${zero} } }
+loads:
+  - { id: ${id()}, name: Tip, region: End, force: { value: [0, -10000, 0], unit: N } }
+`;
+  const sized = study.replace(/maxSize: .*/, "maxSize: { value: 25, unit: mm }");
+  const { mesh, results } = await answerTo(job("Cantilever", { ...more, version: 2, kind: "solve", materials: undefined, bolts: undefined, faces: undefined, study: sized + added }));
   const down = results.movement.loads[0].moved[1];
   console.log(`${mesh.elements} elements, ${at.brought.length} bytes, the end moved ${down} mm`);
   // F l³ / 3 E I for its section of 100 × 100 mm, and what shear adds.

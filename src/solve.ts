@@ -19,6 +19,16 @@ const GONE = 10 * 60_000;
 /** KoFEM OS takes 8 MB at once. */
 const PIECE = 8 * 1024 ** 2;
 
+/** What KoFEM gets of a job, one by one, so that nothing else it says does: null for one this
+ *  runner does not know. A solve is of version 2 since it has a study file in place of a setup. */
+function forKofem({ version, kind, solver, materials, bolts, faces, setup, study }: Job): object | null {
+  if (solver !== "kofem") return null;
+  if (kind === "solve" && version === 2) return study === undefined ? null : { study };
+  if (version !== 1) return null;
+  if (kind === "solve") return setup === undefined ? null : { materials, bolts, setup };
+  return kind === "describe" || kind === "check" ? { materials, bolts, faces } : null;
+}
+
 const hashOf = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
 /** Tries again while the network is gone, or KoFEM OS starts anew. */
@@ -63,17 +73,17 @@ export async function solve(job: Job, token: string, server: Server, say: (stage
 }
 
 async function run(job: Job, at: ReturnType<Server["job"]>, folder: string, say: (stage: string) => void, stopped: AbortSignal) {
-  if (job.version !== 1 || job.solver !== "kofem" || !["describe", "solve", "check"].includes(job.kind)) throw new Refused("This runner is too old for that. Update it with: brew upgrade kofem-runner");
+  const given = forKofem(job);
+  if (given === null) throw new Refused("This runner is too old for that. Update it with: brew upgrade kofem-runner");
   const files = { step: join(folder, "part.step"), analysis: join(folder, "analysis.vtu"), out: join(folder, "out.vtu") };
   for (const what of ["step", ...(job.kind === "check" ? (["analysis"] as const) : [])] as const) {
     const bytes = await patiently(() => at.file(what));
     if (hashOf(bytes) !== job[what]?.sha256) throw new Refused("A file did not arrive as KoFEM OS has it");
     await Bun.write(files[what], bytes);
   }
-  // Named one by one, so that nothing else a job says reaches KoFEM.
-  const { kind, item, materials, bolts, faces, setup } = job;
+  const { kind, item } = job;
   const asked = join(folder, "job.json");
-  await Bun.write(asked, JSON.stringify({ do: kind, name: item.name, ...files, materials, bolts, faces, setup }));
+  await Bun.write(asked, JSON.stringify({ do: kind, name: item.name, ...files, ...given }));
 
   const kofem = Bun.spawn([process.execPath, KOFEM, asked], { cwd: folder, stdio: ["ignore", "pipe", "pipe"], env: { TMPDIR: folder } });
   // Whoever sits at this computer comes first.
@@ -99,7 +109,7 @@ async function run(job: Job, at: ReturnType<Server["job"]>, folder: string, say:
   const heavy = memory === undefined ? undefined : setInterval(() => {
     // Of the process, in kB. Nothing, once it has ended.
     const taken = Number(Bun.spawnSync(["/bin/ps", "-o", "rss=", "-p", String(kofem.pid)]).stdout.toString());
-    if (taken * 1024 > memory * 1e9) kill(new Refused(`It took more than ${memory} GB of memory, which is the limit on this computer. Larger elements (max_size), or order 1, take less`));
+    if (taken * 1024 > memory * 1e9) kill(new Refused(`It took more than ${memory} GB of memory, which is the limit on this computer. Larger elements (maxSize), or order 1, take less`));
   }, SIZE);
   let answer: Record<string, unknown> | null = null;
   try {

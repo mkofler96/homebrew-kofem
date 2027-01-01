@@ -109,4 +109,5 @@ export const job = (name: string, more: object = {}) => ({
   version: 1, id: "0a1b2c3d", solver: "kofem", kind: "describe", item: { id: 7, name }, step: { sha256: hashOf(STEP), bytes: STEP.length }, materials: [], bolts: [], faces: [1],
   limits: { seconds: 60, bytes: 15_000_000 }, by: "ada", asked: "Ada", ...more,
 });
-export const solve = (name: string, more: object = {}) => job(name, { kind: "solve", faces: undefined, setup: {}, ...more });
+/** With a study file, as KoFEM OS asks since it has them. */
+export const solve = (name: string, more: object = {}) => job(name, { version: 2, kind: "solve", materials: undefined, bolts: undefined, faces: undefined, study: "format: kofem-study", ...more });
