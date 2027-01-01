@@ -45,6 +45,8 @@ one processor, one job at a time, and nothing of it stays on the disk. Its log i
   network ([src/lock.ts](src/lock.ts)). It is ended after 3 minutes or at 4 GB.
 - That lock is macOS's `sandbox-exec`, which Apple calls deprecated. So the runner tries it at each
   start. If it does not hold, no parts are built here, `status` says why, and simulating goes on.
+- One thing macOS leaves open in it: with what arguments and environment your other programs were
+  started. KCL has no way to ask for that; somebody would have to break into its engine first.
 - It makes its own key, which stays in your keychain. **Remove** in KoFEM OS ends it at once.
 - Who takes over your KoFEM OS can send it false jobs and read what comes out, but not run a program
   on your computer. Who may push to this repository can: a new version runs on every runner.

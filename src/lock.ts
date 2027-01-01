@@ -5,6 +5,11 @@
 // On a Mac that is sandbox-exec, which is part of macOS. Apple calls it deprecated, and has no other
 // for a program that is not an app. So nothing is taken for granted: `holds` tries the lock, and a
 // runner whose lock does not hold builds nothing.
+//
+// One thing stays open there: the system call `sysctl` tells any program of a person with what
+// arguments and environment their other programs were started (KERN_PROCARGS2), and which those
+// are. Tried on macOS 15.8: no rule on `sysctl-read`, `process-info*` or `syscall-unix` stops it. KCL has no
+// way to make a system call, so it takes an engine that was broken into.
 
 import { existsSync, realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";

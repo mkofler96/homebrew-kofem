@@ -18,6 +18,8 @@ const REAL = { KOFEM_RUNNER_KCL: join(import.meta.dir, "../kcl") };
 const ROGUE = { KOFEM_RUNNER_KCL: join(import.meta.dir, "rogue") };
 /** Bubblewrap gives it an empty network and a list of programs of its own, so it may do these there, and nobody hears of it. A Mac has to refuse them. */
 const OWN = process.platform === "darwin" ? [] : ["network: a packet", "network: open a port", "program: itself again", "program: a fork"];
+/** What macOS does not close, whatever a profile says (src/lock.ts). Any other way out fails the test, and so does this one once it is closed: take it out here and in the README then. */
+const KNOWN = process.platform === "darwin" ? ["read: how the runner was started"] : [];
 /** Those that are left of a build, as the system lists them. */
 const left = () => Bun.spawnSync(["/bin/ps", "-Ao", "args="]).stdout.toString().split("\n").filter((line) => /--no-install \S*rogue\/build\.js$/.test(line.trim()));
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -62,7 +64,7 @@ locked("a part written in KCL comes back as STEP and STL, or what is wrong with 
   expect(volumeOf(at.shape.model)).toBeCloseTo(7500, 6);
 }, 90_000);
 
-locked("a program gone bad reads, writes, reaches and starts nothing", async () => {
+locked("a program gone bad reads no file, writes, reaches and starts nothing", async () => {
   const { at, run } = await inside({}, ROGUE);
   const reached: string[] = [];
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => (reached.push("http"), new Response("in")) });
@@ -89,7 +91,7 @@ locked("a program gone bad reads, writes, reaches and starts nothing", async () 
     const ownDefects = ["network: internet", "network: a name", "program: a fork", "program: open", "read: the other volume path"];
     expect(unlocked.all.filter((way) => !unlocked.worked.includes(way) && !ownDefects.includes(way))).toEqual([]);
     expect([...new Set(reached)].sort()).toEqual(["http", "packet"]);
-    expect(inLock.worked.filter((way) => !OWN.includes(way))).toEqual([]);
+    expect(inLock.worked.filter((way) => !OWN.includes(way))).toEqual(KNOWN);
   } finally {
     if (process.platform === "darwin") await Bun.secrets.delete(keychain);
     packets.close();
