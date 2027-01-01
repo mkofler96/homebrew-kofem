@@ -17,9 +17,10 @@ if (job.name === "refuse") {
   say({ error: "there is no body 4" });
   process.exit(1);
 }
-if (job.do !== "solve") say({ answer: { given: Object.keys(job), step: await Bun.file(job.step).text(), env: Object.keys(process.env) } });
+if (job.do !== "solve" && job.do !== "optimize") say({ answer: { given: Object.keys(job), step: await Bun.file(job.step).text(), env: Object.keys(process.env) } });
 else {
   await Bun.write(job.out, new Uint8Array(job.name === "large" ? 20_000_000 : 9_000_000).fill(7));
   if (job.name === "large") await Bun.sleep(3000);
+  if (job.do === "optimize") await Bun.write(job.shape, "solid of the part");
   say({ answer: { solved: true, given: Object.keys(job), study: job.study } });
 }

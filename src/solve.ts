@@ -18,6 +18,7 @@ function forKofem({ version, kind, solver, materials, bolts, faces, setup, study
   if (kind === "solve" && version === 2) return study === undefined ? null : { study };
   if (version !== 1) return null;
   if (kind === "solve") return setup === undefined ? null : { materials, bolts, setup };
+  if (kind === "optimize") return study === undefined ? null : { study };
   return kind === "describe" || kind === "check" ? { materials, bolts, faces } : null;
 }
 
@@ -35,7 +36,7 @@ export async function solve(job: Job, at: AtJob, say: (stage: string) => void, s
 async function run(job: Job, at: AtJob, folder: string, say: (stage: string) => void, stopped: AbortSignal) {
   const given = forKofem(job);
   if (given === null) throw new Refused("This runner is too old for that. Update it with: brew upgrade kofem-runner");
-  const files = { step: join(folder, "part.step"), analysis: join(folder, "analysis.vtu"), out: join(folder, "out.vtu") };
+  const files = { step: join(folder, "part.step"), analysis: join(folder, "analysis.vtu"), out: join(folder, "out.vtu"), ...(job.kind === "optimize" && { shape: join(folder, "shape.stl") }) };
   for (const what of ["step", ...(job.kind === "check" ? (["analysis"] as const) : [])] as const) {
     const bytes = await patiently(() => at.file(what));
     if (hashOf(bytes) !== job[what]?.sha256) throw new Refused("A file did not arrive as KoFEM OS has it");
@@ -51,7 +52,7 @@ async function run(job: Job, at: AtJob, folder: string, say: (stage: string) => 
     seconds: job.limits.seconds, memory: memory && memory * 1e9,
     tooLong: `It took longer than ${Math.round(job.limits.seconds / 60)} minutes, which is the limit`,
     tooHeavy: `It took more than ${memory} GB of memory, which is the limit on this computer. Larger elements (maxSize), or order 1, take less`,
-    check: () => (existsSync(files.out) && Bun.file(files.out).size > job.limits.bytes ? new Refused(`Its result is larger than ${Math.round(job.limits.bytes / 1e6)} MB, which is the limit`) : null),
+    check: () => ([files.out, files.shape].some((file) => file !== undefined && existsSync(file) && Bun.file(file).size > job.limits.bytes) ? new Refused(`Its result is larger than ${Math.round(job.limits.bytes / 1e6)} MB, which is the limit`) : null),
   }, stopped);
   let answer: Record<string, unknown> | null = null;
   try {
@@ -76,8 +77,12 @@ async function run(job: Job, at: AtJob, folder: string, say: (stage: string) => 
     await kofem.exited;
     watched.orThrow();
     if (answer === null) throw new Error(`KoFEM stopped while "${stage}": ${(await log).trim().slice(-1000)}`);
-    if (kind !== "solve" || answer.solved !== true) return { answer };
-    return { answer, result: await bring(Bun.file(files.out), (from, piece) => at.piece("result", from, piece)) };
+    if (!["solve", "optimize"].includes(kind) || answer.solved !== true) return { answer };
+    const { out, shape } = files;
+    return {
+      answer, result: await bring(Bun.file(out), (from, piece) => at.piece("result", from, piece)),
+      ...(shape !== undefined && { shape: await bring(Bun.file(shape), (from, piece) => at.piece("shape", from, piece)) }),
+    };
   } finally {
     watched.end();
   }
