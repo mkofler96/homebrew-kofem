@@ -16,16 +16,24 @@ for (const [who, pid] of [["sleep", ${victim.pid}], ["bun", ${victim2.pid}]]) fo
   console.log(who, n, "r", r, "size", size[0], "secret", t.includes("abc123"), JSON.stringify(t.replace(/\\0+/g, " ").slice(0, 120)));
 }
 const size = new BigUint64Array([1000n]); const o = new Uint8Array(1000);
+const { proc_pidinfo, proc_listpids, proc_pidpath } = dlopen("/usr/lib/libproc.dylib", { proc_pidinfo: { args: ["i32","i32","u64","ptr","i32"], returns: "i32" }, proc_listpids: { args: ["u32","u32","ptr","i32"], returns: "i32" }, proc_pidpath: { args: ["i32","ptr","u32"], returns: "i32" } }).symbols;
+console.log("pidinfo", proc_pidinfo(${victim.pid}, 3, 0, new Uint8Array(136), 136), "listpids", proc_listpids(1, 0, new Uint8Array(4000), 4000), "pidpath", proc_pidpath(${victim.pid}, new Uint8Array(4096), 4096));
 console.log("hostname", sysctlbyname(Buffer.from("kern.hostname\\0"), o, size, null, 0), "bootargs", sysctlbyname(Buffer.from("kern.bootargs\\0"), o, size, null, 0));
 process.exit(0)`);
   const more: Record<string, string> = {
-    none: "", name: '(deny sysctl-read (sysctl-name "kern.procargs2"))', prefix: '(deny sysctl-read (sysctl-name-prefix "kern.proc"))', regex: '(deny sysctl-read (sysctl-name-regex #"^kern.proc"))', info: "(deny process-info*)", others: "(deny process-info* (target others))", nosysctl: "(deny sysctl-read)", sysctlall: "(deny sysctl*)",
+    number: "(deny syscall-unix (syscall-number SYS_sysctl))", plain: "(deny syscall-unix (syscall-number 202))", eperm: "(deny syscall-unix (with no-report) (syscall-number SYS_sysctl))", kill: "(deny syscall-unix (with send-signal SIGKILL) (syscall-number SYS_sysctl))",
+    both: "(deny syscall-unix (syscall-number SYS_sysctl SYS_sysctlbyname))",
   };
+  const KCL = join(import.meta.dir, "../kcl");
   for (const [name, rule] of Object.entries(more)) {
-    const cmd = locked(join(dir, "x.js"), [], [dir]);
-    cmd[2] += rule + "\n";
-    const p = Bun.spawn(cmd, { cwd: dir, env: {}, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 8000 });
-    console.log(`#### ${name}\n${await new Response(p.stdout).text()}${(await new Response(p.stderr).text()).slice(0, 300)}`);
+    for (const [script, folder] of [[join(dir, "x.js"), dir], [join(KCL, "build.js"), KCL]] as const) {
+      const cmd = locked(script, [], [folder]);
+      cmd[2] += rule + "\n";
+      const p = Bun.spawn(cmd, { cwd: folder, env: {}, stdin: new Blob([JSON.stringify({ kcl: "@settings(defaultLengthUnit = mm)\na = startSketchOn(XY)\n  |> startProfile(at = [0, 0])\n  |> line(end = [10, 0])\n  |> line(end = [0, 20])\n  |> close()\n  |> extrude(length = 30)\n", files: {} })]), stdout: "pipe", stderr: "pipe", timeout: 8000 });
+      const [o, e] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+      await p.exited;
+      console.log(`#### ${name} ${script.slice(-8)} ${p.exitCode} ${p.signalCode}\n${o.slice(0, 1500)}${e.slice(0, 500)}`);
+    }
   }
   const free = Bun.spawnSync([process.execPath, join(dir, "x.js")]);
   console.log(`#### free\n${free.stdout}`);
