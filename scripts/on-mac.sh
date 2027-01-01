@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs dist/'s package as a person does, with Homebrew, and has it solve. For CI: it changes
+# Installs dist/'s package as a person does, with Homebrew, and has it solve and build. For CI: it changes
 # the formula, and the runner of whoever is signed in.
 set -euxo pipefail
 cd "$(dirname "$0")/.."
@@ -26,4 +26,6 @@ for _ in $(seq 20); do
   sleep 1
 done
 kofem-runner status | grep "Run: kofem-runner login"
+# As launchd starts it, its lock holds too.
+grep "Builds parts too" "$(brew --prefix)/var/log/kofem-runner.log"
 brew services stop kofem-runner

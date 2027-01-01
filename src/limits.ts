@@ -11,8 +11,8 @@ export interface Limits {
 }
 
 const FILE = "limits.json";
-const USE = `  kofem-runner limit memory 6      at most 6 GB for a simulation
-  kofem-runner limit hours 20-7    begin simulations only between 20:00 and 7:00
+const USE = `  kofem-runner limit memory 6      at most 6 GB for a simulation or a part
+  kofem-runner limit hours 20-7    begin only between 20:00 and 7:00
   kofem-runner limit memory off    as much as it needs, and the same for hours`;
 
 export const limits = (): Limits => JSON.parse(read(FILE) ?? "{}") as Limits;

@@ -57,6 +57,10 @@ export const isPaused = (): boolean => existsSync(at("paused"));
 export const pause = (): void => write("paused", "");
 export const resume = (): void => rmSync(at("paused"), { force: true });
 
+/** Why it builds no parts, for `status`; null if it does. */
+export const cannotBuild = (why: string | null): void => (why === null ? rmSync(at("no-builds"), { force: true }) : write("no-builds", why));
+export const whyNoBuilds = (): string | null => read("no-builds");
+
 /** Says what this program does, for `status` in another. */
 export const doing = (what: string): void => write("doing.json", JSON.stringify({ pid: process.pid, what }));
 export const notRunning = (): void => rmSync(at("doing.json"), { force: true });
