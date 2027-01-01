@@ -102,6 +102,26 @@ test("it does a job, and KoFEM gets the job's own fields and nothing of this com
   await until(() => !readdirSync(home).some((file) => file.startsWith("kofem-runner-")));
 });
 
+test("KoFEM gets the study of a solve, or the setup of one from before there were any", async () => {
+  const { at, run } = await inside();
+  at.waiting.push(solve("part", { springs: [] }), solve("part", { version: 1, study: undefined, materials: [], bolts: [], setup: {} }));
+  run();
+  await until(() => at.ends.length === 2);
+  const files = ["analysis", "do", "name", "out", "step"];
+  expect(at.ends.map(({ error }) => error ?? null)).toEqual([null, null]);
+  expect(at.ends[0]!.answer.study).toBe("format: kofem-study");
+  expect(at.ends[0]!.answer.given.sort()).toEqual([...files, "study"].sort());
+  expect(at.ends[1]!.answer.given.sort()).toEqual([...files, "bolts", "materials", "setup"].sort());
+});
+
+test("a job of a version or kind it does not know is refused, and KoFEM gets nothing of it", async () => {
+  const { at, run } = await inside();
+  at.waiting.push(solve("part", { version: 3 }), job("part", { version: 2 }), solve("part", { study: undefined }), solve("part", { version: 1 }));
+  run();
+  await until(() => at.ends.length === 4);
+  for (const { error } of at.ends) expect(error).toContain("brew upgrade kofem-runner");
+});
+
 test("a result comes in pieces, whole", async () => {
   const { at, run } = await inside();
   at.waiting.push(solve("part"));

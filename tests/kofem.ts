@@ -21,5 +21,5 @@ if (job.do !== "solve") say({ answer: { given: Object.keys(job), step: await Bun
 else {
   await Bun.write(job.out, new Uint8Array(job.name === "large" ? 20_000_000 : 9_000_000).fill(7));
   if (job.name === "large") await Bun.sleep(3000);
-  say({ answer: { solved: true } });
+  say({ answer: { solved: true, given: Object.keys(job), study: job.study } });
 }

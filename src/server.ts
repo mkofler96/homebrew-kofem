@@ -17,10 +17,12 @@ export interface Job {
   item: { name: string };
   step: { sha256: string };
   analysis?: { sha256: string };
-  materials: unknown;
-  bolts: unknown;
+  materials?: unknown;
+  bolts?: unknown;
   faces?: unknown;
+  /** Of a solve: the one of version 1, and the other since. */
   setup?: unknown;
+  study?: string;
   limits: { seconds: number; bytes: number };
 }
 
