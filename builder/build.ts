@@ -28,8 +28,17 @@ const plain = (message: string): string => message.replace(/^Failed to wait for 
 const ENDED = /unreachable|Aborted\(|out of memory|memory access out of bounds/i;
 const GAVE_UP = "KCL gave up on this part. It may have needed more memory than the 1 to 2 GB a part gets: make it of fewer or simpler pieces";
 
+/** KCL repeats what the author wrote, however long that is. */
+const LONGEST = 4000;
+
 /** `at` counts bytes. */
 const lineOf = (kcl: string, at: number): number => new TextEncoder().encode(kcl).subarray(0, at).reduce((line, byte) => line + (byte === 10 ? 1 : 0), 1);
+
+/** What is wrong when nobody said in which line: a name in KCL can have these words too. */
+const ended = (failure: unknown): string => {
+  const message = failure instanceof Error ? failure.message : String(failure);
+  return ENDED.test(message) ? GAVE_UP : message;
+};
 
 async function build(kcl: string, files: Record<string, string>): Promise<Uint8Array[] | string> {
   const refused = ({ message, sourceRange: [at] }: { message: string; sourceRange: [number, number, number] }) => `Line ${lineOf(kcl, at)}: ${plain(message)}`;
@@ -50,17 +59,17 @@ async function build(kcl: string, files: Record<string, string>): Promise<Uint8A
   } catch (failure) {
     const { msg, sourceRange } = failure as { msg?: string; sourceRange?: [number, number, number] };
     if (msg !== undefined && sourceRange && sourceRange[1] > 0) return refused({ message: msg, sourceRange });
-    return failure instanceof Error ? failure.message : String(failure);
+    return ended(failure);
   }
 }
 
 async function tell(made: Uint8Array[] | string): Promise<never> {
-  const said = typeof made === "string" ? { error: ENDED.test(made) ? GAVE_UP : made } : { step: made[0]!.length, model: made[1]!.length };
+  const said = typeof made === "string" ? { error: made.slice(0, LONGEST) } : { step: made[0]!.length, model: made[1]!.length };
   await Bun.write(Bun.stdout, new Blob([`${JSON.stringify(said)}\n`, ...(typeof made === "string" ? [] : (made as Uint8Array<ArrayBuffer>[]))]));
   process.exit(0);
 }
 /** An engine can also end where nobody waits for it, and what waits would do so for ever. */
-for (const how of ["uncaughtException", "unhandledRejection"] as const) process.on(how, (failure: unknown) => void tell(`The part could not be built: ${failure instanceof Error ? failure.message : String(failure)}`));
+for (const how of ["uncaughtException", "unhandledRejection"] as const) process.on(how, (failure: unknown) => void tell(ended(failure)));
 
 const { kcl, files } = (await Bun.stdin.json()) as { kcl: string; files: Record<string, string> };
 await tell(await build(kcl, files));

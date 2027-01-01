@@ -1,6 +1,7 @@
 // Waits for work and does it, one job after the other, until it is told to end.
 
-import { KCL_VERSION } from "./build.ts";
+import { existsSync } from "node:fs";
+import { isHere, KCL_VERSION } from "./build.ts";
 import { Over, Removed, SignedOut } from "./errors.ts";
 import { doJob } from "./job.ts";
 import { cannotBuild, doing, isPaused, keep, kept, notRunning } from "./kept.ts";
@@ -39,6 +40,11 @@ export async function run(): Promise<void> {
   let server: Server | null = null;
   let wait = LOOKS;
   while (!ends.signal.aborted) {
+    // launchd starts the version that took its place.
+    if (!isHere() || !existsSync(process.execPath)) {
+      log("This version is no longer installed, so it ends");
+      break;
+    }
     if (isPaused()) {
       say("Paused");
       await until(() => !isPaused());

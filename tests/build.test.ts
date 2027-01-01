@@ -55,11 +55,12 @@ locked("a part written in KCL comes back as STEP and STL, or what is wrong with 
   const endless = `fn add(@at, accum) { return accum + at }\nfn many(@at, accum) { return accum + reduce([1..9999], initial = 0, f = add) }\nsum = reduce([1..9999], initial = 0, f = many)\n${BLOCK}`;
   at.waiting.push(
     part(BLOCK.replace("[0, 20]", "[0, height]")), part("width = = 10"), part(`a = [0..2000000000]\n${BLOCK}`), part(endless, { limits: { seconds: 3, bytes: 1e6 } }),
+    part(BLOCK.replace("width = 10", "width = unreachable")), part(BLOCK.replace("width = 10", `width = ${"w".repeat(30_000)}`)),
     part(`import "other.step" as other\n${BLOCK}`), part(BLOCK.replace("width = 10", 'import wide as width from "K-0012.kcl"'), { dimensions: shared }),
   );
-  await until(() => at.ends.length === 7, 40);
+  await until(() => at.ends.length === 9, 40);
   expect(at.ends.slice(1).map(({ error }) => error ?? null)).toEqual([
-    expect.stringMatching(/^Line 6: .*height/), expect.stringMatching(/^Line 1: /), expect.stringMatching(/memory/), "The part took longer than 3 seconds, so it was stopped", expect.stringContaining("other.step"), null,
+    expect.stringMatching(/^Line 6: .*height/), expect.stringMatching(/^Line 1: /), expect.stringMatching(/memory/), "The part took longer than 3 seconds, so it was stopped", expect.stringMatching(/^Line 2: .*unreachable/), expect.stringMatching(/^Line 2: .*www/), expect.stringContaining("other.step"), null,
   ]);
   expect(volumeOf(at.shape.model)).toBeCloseTo(7500, 6);
 }, 90_000);
@@ -105,12 +106,12 @@ locked("what takes too long, too much memory or says too much is ended, and the 
   const { at, run, cli } = await inside({}, ROGUE);
   await cli("limit", "memory", "1");
   const act = (what: string, more?: object) => part(JSON.stringify({ act: what }), more);
-  at.waiting.push(act("spin", { limits: { seconds: 2, bytes: 1e6 } }), act("eat"), act("flood", { limits: { seconds: 30, bytes: 2e6 } }), act("stop"), act("lie"), act("build", { engine: "0.1.193" }), act("build", { version: 2 }), act("build"));
+  at.waiting.push(act("spin", { limits: { seconds: 2, bytes: 1e6 } }), act("eat"), act("flood", { limits: { seconds: 30, bytes: 2e6 } }), act("stop"), act("lie"), act("build", { limits: { seconds: 0, bytes: 1e6 } }), act("build", { engine: "0.1.193" }), act("build", { version: 2 }), act("build"));
   run();
-  await until(() => at.ends.length === 8, 40);
+  await until(() => at.ends.length === 9, 40);
   expect(at.ends.map(({ error }) => error ?? null)).toEqual([
     "The part took longer than 2 seconds, so it was stopped", expect.stringContaining("more than 1 GB of memory"), "The shape is larger than 2 MB, which is the limit", "KCL stopped: an engine fell over",
-    "KCL left no whole shape", expect.stringContaining("brew upgrade kofem-runner"), expect.stringContaining("brew upgrade kofem-runner"), null,
+    "KCL left no whole shape", "This job has no limits", expect.stringContaining("brew upgrade kofem-runner"), expect.stringContaining("brew upgrade kofem-runner"), null,
   ]);
   expect([text(at.shape.step), text(at.shape.model)]).toEqual(["ISO", "soli"]);
   // None of them is left.
@@ -128,6 +129,19 @@ locked("a build that was stopped ends here too, and so does one when the runner 
   await until(() => left().length === 0);
   expect(at.ends).toEqual([]);
 }, 40_000);
+
+test("a runner whose version was taken away ends, so that the next one starts", async () => {
+  const kcl = mkdtempSync(join(tmpdir(), "kcl-"));
+  await Bun.write(join(kcl, "version.json"), JSON.stringify({ kcl: "0.1.192" }));
+  const { at, run } = await inside({}, { KOFEM_RUNNER_KCL: kcl });
+  const { program, said } = run();
+  await until(() => at.builds.length);
+  rmSync(kcl, { recursive: true });
+  at.waiting.push(job("part"));
+  expect(await program.exited).toBe(0);
+  expect(said.text).toContain("no longer installed");
+  expect(at.ends.length).toBe(1);
+}, 30_000);
 
 test("a runner whose lock does not hold, or is gone, says so, builds nothing and goes on simulating", async () => {
   const folder = mkdtempSync(join(tmpdir(), "no-lock-"));
