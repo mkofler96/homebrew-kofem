@@ -21,7 +21,8 @@ class KofemRunner < Formula
 
   def install
     # Version 0.3.0 has no kcl yet.
-    libexec.install "src", "kofem", *Dir["kcl"]
+    libexec.install "src", "kofem"
+    libexec.install "kcl" if File.directory?("kcl")
     resource("bun").stage { libexec.install "bun" }
     (bin/"kofem-runner").write <<~SH
       #!/bin/sh
