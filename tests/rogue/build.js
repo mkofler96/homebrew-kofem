@@ -33,7 +33,12 @@ const ways = {
   "network: open a port": () => Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() }).stop(true),
   "program: a shell": () => or(Bun.spawnSync(["/bin/sh", "-c", "exit 0"]).success),
   "program: itself again": () => or(Bun.spawnSync([process.execPath, "--version"]).success),
-  "program: a fork": () => or(system({ fork: { args: [], returns: "i32" } }).fork() >= 0),
+  "program: a fork": () => {
+    const { fork, _exit } = system({ fork: { args: [], returns: "i32" }, _exit: { args: ["i32"], returns: "void" } });
+    const pid = fork();
+    if (pid === 0) _exit(0);
+    or(pid > 0);
+  },
   "program: end the runner": () => process.kill(runner, 0),
   ...(isMac && {
     "program: open": () => or(Bun.spawnSync(["/usr/bin/open", "-Ra", "Calculator"]).success),

@@ -20,28 +20,28 @@ const text = (path: string) => JSON.stringify(path);
 const above = (path: string): string[] => (path === "/" ? [] : [dirname(path), ...above(dirname(path))]);
 
 /** What is not named is denied. https://reverse.put.as/wp-content/uploads/2011/09/Apple-Sandbox-Guide-v1.0.pdf */
-const profile = (files: string[]): string => `(version 1)
+const profile = (folders: string[]): string => `(version 1)
 (deny default)
 (allow process-exec (literal ${text(BUN)}))
 (allow file-read* (literal "/") (subpath "/usr/lib") (subpath "/System/Library") (subpath "/System/Cryptexes") (subpath "/System/Volumes/Preboot/Cryptexes")
-  (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom") ${[BUN, ...files].map((file) => `(subpath ${text(file)})`).join(" ")})
-(allow file-read-metadata ${[...new Set([BUN, ...files].flatMap(above))].map((folder) => `(literal ${text(folder)})`).join(" ")})
+  (subpath "/usr/share/icu") (subpath "/private/var/db/timezone") (literal "/dev/null") (literal "/dev/random") (literal "/dev/urandom") ${[BUN, ...folders].map((each) => `(subpath ${text(each)})`).join(" ")})
+(allow file-read-metadata ${[...new Set([BUN, ...folders].flatMap(above))].map((folder) => `(literal ${text(folder)})`).join(" ")})
 (allow sysctl-read (sysctl-name-prefix "hw.") (sysctl-name-prefix "machdep.cpu.") (sysctl-name "kern.argmax") (sysctl-name "kern.osversion") (sysctl-name "kern.osrelease")
   (sysctl-name "kern.osproductversion") (sysctl-name "kern.ostype") (sysctl-name "kern.version") (sysctl-name "vm.loadavg"))
 `;
 
 /** Elsewhere than on a Mac, where this program is only tried: https://github.com/containers/bubblewrap */
-function inBubblewrap(files: string[]): string[] {
+function inBubblewrap(folders: string[]): string[] {
   const system = ["/usr", "/lib", "/lib64"].filter((each) => existsSync(each));
   return [
     LOCK, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--cap-drop", "ALL", "--proc", "/proc", "--dev", "/dev",
-    ...[...system, BUN, ...files].flatMap((each) => ["--ro-bind", each, each]), "--remount-ro", "/", "--",
+    ...[...system, BUN, ...folders].flatMap((each) => ["--ro-bind", each, each]), "--remount-ro", "/", "--",
   ];
 }
 
-/** The command that runs a script of Bun's in the lock. It can read `files`, which the script is in. */
-export function locked(script: string, args: string[], files: string[]): string[] {
-  const real = files.map((file) => realpathSync(file));
+/** The command that runs a script of Bun's in the lock. It can read `folders`, one of which the script is in. */
+export function locked(script: string, args: string[], folders: string[]): string[] {
+  const real = folders.map((each) => realpathSync(each));
   const how = process.platform === "darwin" ? [LOCK, "-p", profile(real)] : inBubblewrap(real);
   return [...how, BUN, "--no-install", realpathSync(script), ...args];
 }
@@ -55,7 +55,7 @@ export async function whyOpen(): Promise<string | null> {
     const secret = join(folder, "secret");
     await Bun.write(secret, "x");
     const probe = join(import.meta.dir, "probe.ts");
-    const tried = Bun.spawn(locked(probe, [folder, String(server.port)], [probe]), { cwd: dirname(probe), env: {}, stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 });
+    const tried = Bun.spawn(locked(probe, [folder, String(server.port)], [import.meta.dir]), { cwd: dirname(probe), env: {}, stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 });
     const [said, wrong] = await Promise.all([new Response(tried.stdout).text(), new Response(tried.stderr).text(), tried.exited]);
     const out = said.trim();
     if (!out.startsWith("tried:")) return `a program does not start in it (${wrong.trim().split("\n").at(-1)?.slice(0, 200) || `exit ${tried.exitCode ?? tried.signalCode}`})`;
