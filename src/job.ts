@@ -6,13 +6,16 @@ import { Over, Refused } from "./errors.ts";
 import { patiently, type Job, type Server } from "./server.ts";
 import { solve } from "./solve.ts";
 
-/** Ends it at KoFEM OS too, whatever comes of it. Throws only when nobody was told. */
-export async function doJob(job: Job, token: string, server: Server, say: (stage: string) => void, stopped: AbortSignal): Promise<string> {
+/** Ends it at KoFEM OS too, whatever comes of it. Throws only when nobody was told.
+ *  `whyOpen`: why nothing may be built here, or null. */
+export async function doJob(job: Job, token: string, server: Server, say: (stage: string) => void, stopped: AbortSignal, whyOpen: string | null): Promise<string> {
   // It becomes part of an address.
   if (!/^[0-9a-f]{8}$/.test(job.id)) throw new Refused("KoFEM OS sent a job without a proper number");
   const at = server.job(job.id, token);
   let how: object & { error?: string };
   try {
+    // Nobody should have given it one then.
+    if (job.kind === "build" && whyOpen !== null) throw new Refused(`This runner builds no parts: ${whyOpen}`);
     how = await (job.kind === "build" ? build(job, at, stopped) : solve(job, at, say, stopped));
   } catch (error) {
     if (error instanceof Over || stopped.aborted) throw error;

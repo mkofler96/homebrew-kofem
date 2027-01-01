@@ -136,11 +136,11 @@ test("a runner whose lock does not hold, or is gone, says so, builds nothing and
   try {
     for (const [lock, why] of [[open, "got out: read a file"], [join(folder, "gone"), "It builds no parts"]] as const) {
       const { at, run, cli } = await inside({}, { ...REAL, KOFEM_RUNNER_LOCK: lock });
-      at.waiting.push(job("part"));
+      at.waiting.push(part(BLOCK), job("part"));
       run();
-      await until(() => at.ends.length, 20);
-      expect(at.builds).toEqual(at.builds.map(() => undefined));
-      expect(at.ends[0]!.error).toBeUndefined();
+      await until(() => at.ends.length === 2, 20);
+      expect(at.builds).toEqual(at.builds.map(() => null));
+      expect(at.ends.map(({ error }) => error ?? null)).toEqual([expect.stringContaining("This runner builds no parts"), null]);
       expect((await cli("status")).text).toContain(why);
     }
   } finally {

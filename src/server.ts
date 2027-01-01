@@ -131,10 +131,10 @@ export function serverOf(me: Omit<Kept, "id"> & { id: string | null }, save: (ac
       if (!answer.ok) throw await refusal(answer);
       return ((await answer.json()) as { id: string }).id;
     },
-    /** The next job, or null after a while without one. `kcl` is the version it builds parts with, null if it
-     *  builds none. That goes with the signature: a KoFEM OS from before runners built refuses a field it does not know. */
+    /** The next job, or null after a while without one. `kcl` is the version it builds parts with, null if its
+     *  lock does not hold. That goes with the signature: a KoFEM OS from before runners built refuses a field it does not know. */
     async work(version: string, kcl: string | null, signal: AbortSignal): Promise<{ job: Job; token: string } | null> {
-      const answer = await signed("/work", { version }, signal, kcl === null ? {} : { kcl });
+      const answer = await signed("/work", { version }, signal, { kcl });
       if (answer.status === 204) return null;
       if (answer.status === 401) throw new Removed(await why(answer));
       if (!answer.ok) throw await refusal(answer);

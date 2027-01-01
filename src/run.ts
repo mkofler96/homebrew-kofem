@@ -77,7 +77,7 @@ export async function run(): Promise<void> {
       const { job, token } = next;
       const name = `${job.kind} ${job.item.name}`;
       say(name);
-      log(`${name}: ${await doJob(job, token, server, (stage) => say(`${name}: ${stage}`), ends.signal)}`);
+      log(`${name}: ${await doJob(job, token, server, (stage) => say(`${name}: ${stage}`), ends.signal, open)}`);
     } catch (error) {
       if (ends.signal.aborted) break;
       if (paused.signal.aborted) continue;
