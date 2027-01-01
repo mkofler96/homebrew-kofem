@@ -21,8 +21,10 @@ console.log("pidinfo", proc_pidinfo(${victim.pid}, 3, 0, new Uint8Array(136), 13
 console.log("hostname", sysctlbyname(Buffer.from("kern.hostname\\0"), o, size, null, 0), "bootargs", sysctlbyname(Buffer.from("kern.bootargs\\0"), o, size, null, 0));
 process.exit(0)`);
   const more: Record<string, string> = {
-    number: "(deny syscall-unix (syscall-number SYS_sysctl))", plain: "(deny syscall-unix (syscall-number 202))", eperm: "(deny syscall-unix (with no-report) (syscall-number SYS_sysctl))", kill: "(deny syscall-unix (with send-signal SIGKILL) (syscall-number SYS_sysctl))",
-    both: "(deny syscall-unix (syscall-number SYS_sysctl SYS_sysctlbyname))",
+    inverse: "(deny syscall-unix) (allow syscall-unix (require-not (syscall-number SYS_sysctl)))",
+    inverse2: "(deny syscall-unix) (allow syscall-unix (syscall-number-range 0 201)) (allow syscall-unix (syscall-number-range 203 600))",
+    allsys: "(deny syscall-unix)",
+    wk: "(deny syscall-unix (with telemetry)) (allow syscall-unix (require-not (syscall-number SYS_sysctl SYS_proc_info)))",
   };
   const KCL = join(import.meta.dir, "../kcl");
   for (const [name, rule] of Object.entries(more)) {
@@ -32,7 +34,7 @@ process.exit(0)`);
       const p = Bun.spawn(cmd, { cwd: folder, env: {}, stdin: new Blob([JSON.stringify({ kcl: "@settings(defaultLengthUnit = mm)\na = startSketchOn(XY)\n  |> startProfile(at = [0, 0])\n  |> line(end = [10, 0])\n  |> line(end = [0, 20])\n  |> close()\n  |> extrude(length = 30)\n", files: {} })]), stdout: "pipe", stderr: "pipe", timeout: 8000 });
       const [o, e] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
       await p.exited;
-      console.log(`#### ${name} ${script.slice(-8)} ${p.exitCode} ${p.signalCode}\n${o.slice(0, 1500)}${e.slice(0, 500)}`);
+      console.log(`#### ${name} ${script.slice(-8)} ${p.exitCode} ${p.signalCode}\n${o.slice(0, script.endsWith('x.js') ? 1500 : 60)}${e.slice(0, 500)}`);
     }
   }
   const free = Bun.spawnSync([process.execPath, join(dir, "x.js")]);
