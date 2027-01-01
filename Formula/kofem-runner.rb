@@ -1,8 +1,8 @@
 class KofemRunner < Formula
   desc "Simulates and builds parts for your KoFEM OS on your own computer"
   homepage "https://github.com/mkofler96/homebrew-kofem"
-  url "https://github.com/mkofler96/homebrew-kofem/releases/download/v0.3.0/kofem-runner-0.3.0.tar.gz"
-  sha256 "d2a86aec160ba537791f6e04730bbf10694dc7ce72d1ec0414da24767ed1cbe1"
+  url "https://github.com/mkofler96/homebrew-kofem/releases/download/v0.4.0/kofem-runner-0.4.0.tar.gz"
+  sha256 "b7dd08829e127ca93b8b224fe28822772748c31f78d3151c61262257e4caefc8"
   license "AGPL-3.0-or-later"
 
   depends_on :macos
