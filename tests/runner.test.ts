@@ -76,9 +76,24 @@ test("a result comes in pieces, whole", async () => {
   expect(at.ends[0]!.result).toEqual({ bytes: 9_000_000, sha256: new Bun.CryptoHasher("sha256").update(at.brought).digest("hex") });
 });
 
+test("a topology optimization brings its shape beside the result", async () => {
+  const { at, run } = await inside();
+  at.waiting.push(solve("part", { version: 1, kind: "optimize" }), solve("part"));
+  run();
+  await until(() => at.ends.length === 2);
+  const [optimized, solved] = at.ends;
+  expect(optimized!.answer).toMatchObject({ study: "format: kofem-study" });
+  expect(optimized!.answer.given).toContain("shape");
+  expect(optimized!.result.bytes).toBe(9_000_000);
+  expect(new TextDecoder().decode(at.optimized)).toBe("solid of the part");
+  expect(optimized!.shape).toEqual({ bytes: 17, sha256: new Bun.CryptoHasher("sha256").update(at.optimized).digest("hex") });
+  expect(solved).not.toHaveProperty("shape");
+  expect(solved!.answer.given).not.toContain("shape");
+});
+
 test("what goes wrong is said, and the next job is done", async () => {
   const { at, run } = await inside();
-  at.waiting.push(job("crash"), job("refuse"), job("part", { step: { sha256: "0".repeat(64) } }), job("part", { kind: "optimize" }), solve("large"), job("slow", { limits: { seconds: 0.5, bytes: 1e6 } }), job("part"));
+  at.waiting.push(job("crash"), job("refuse"), job("part", { step: { sha256: "0".repeat(64) } }), job("part", { kind: "fatigue" }), solve("large"), job("slow", { limits: { seconds: 0.5, bytes: 1e6 } }), job("part"));
   run();
   await until(() => at.ends.length === 7, 15);
   expect(at.ends.map(({ error }) => error ?? null)).toEqual([

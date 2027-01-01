@@ -151,7 +151,7 @@ export function serverOf(me: Omit<Kept, "id"> & { id: string | null }, save: (ac
       return {
         file: async (what: "step" | "analysis"): Promise<Uint8Array> => (await ask(what, {}, BRINGS)).bytes(),
         stage: (stage?: string) => ask("stage", { method: "POST", body: JSON.stringify({ stage: stage?.slice(0, 200) }) }),
-        piece: (what: "result" | "step" | "model", from: number, bytes: Blob) => ask(`${what}?from=${from}`, { method: "PUT", body: bytes }, BRINGS),
+        piece: (what: "result" | "shape" | "step" | "model", from: number, bytes: Blob) => ask(`${what}?from=${from}`, { method: "PUT", body: bytes }, BRINGS),
         end: (how: object) => ask("end", { method: "POST", body: JSON.stringify(how) }),
       };
     },

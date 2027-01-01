@@ -19,6 +19,8 @@ export function standIn({ hasAccess = true, step = STEP } = {}) {
     shape: { step: new Uint8Array(), model: new Uint8Array() },
     /** The KCL it says it builds with, in each request for work. */
     builds: [] as unknown[],
+    /** The shape of an optimization. */
+    optimized: new Uint8Array(),
     isOver: false,
     isRemoved: false,
     /** Answers with 502, as Cloudflare does while a server starts anew. */
@@ -94,13 +96,14 @@ export function standIn({ hasAccess = true, step = STEP } = {}) {
       if (at.isOver || request.headers.get("kofem-job") !== "opens-it") return json({ error: "This job is over" }, 403);
       if (what === "step" && request.method === "GET") return new Response(step);
       if (what === "stage") at.stages.push(((await request.json()) as { stage: string }).stage);
-      if (what === "result" || what === "step" || what === "model") {
+      if (what === "result" || what === "shape" || what === "step" || what === "model") {
         const from = Number(url.searchParams.get("from"));
         const piece = await request.bytes();
         const all = new Uint8Array(from + piece.length);
-        all.set((what === "result" ? at.brought : at.shape[what]).subarray(0, from));
+        all.set((what === "result" ? at.brought : what === "shape" ? at.optimized : at.shape[what]).subarray(0, from));
         all.set(piece, from);
         if (what === "result") at.brought = all;
+        else if (what === "shape") at.optimized = all;
         else at.shape[what] = all;
       }
       if (what === "end") at.ends.push((await request.json()) as Record<string, unknown>);
