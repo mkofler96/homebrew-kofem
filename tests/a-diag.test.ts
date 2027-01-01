@@ -21,10 +21,11 @@ console.log("pidinfo", proc_pidinfo(${victim.pid}, 3, 0, new Uint8Array(136), 13
 console.log("hostname", sysctlbyname(Buffer.from("kern.hostname\\0"), o, size, null, 0), "bootargs", sysctlbyname(Buffer.from("kern.bootargs\\0"), o, size, null, 0));
 process.exit(0)`);
   const more: Record<string, string> = {
-    inverse: "(deny syscall-unix) (allow syscall-unix (require-not (syscall-number SYS_sysctl)))",
-    inverse2: "(deny syscall-unix) (allow syscall-unix (syscall-number-range 0 201)) (allow syscall-unix (syscall-number-range 203 600))",
-    allsys: "(deny syscall-unix)",
-    wk: "(deny syscall-unix (with telemetry)) (allow syscall-unix (require-not (syscall-number SYS_sysctl SYS_proc_info)))",
+    list: `(deny syscall-unix) (allow syscall-unix (syscall-number ${[...Array(560).keys()].filter((n) => n !== 202 && n !== 336).join(" ")}))`,
+    listSys: `(deny syscall-unix) (allow syscall-unix (syscall-number ${[...Array(560).keys()].filter((n) => n !== 202).join(" ")}))`,
+    one: "(deny syscall-unix (syscall-number 20 24 336))",
+    short: "(deny syscall-unix) (allow syscall-unix (syscall-number 1 3 4 5 6))",
+    fcntl: "(deny syscall-unix (syscall-number 4))",
   };
   const KCL = join(import.meta.dir, "../kcl");
   for (const [name, rule] of Object.entries(more)) {
