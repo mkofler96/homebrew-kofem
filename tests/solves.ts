@@ -1,10 +1,11 @@
 // bun tests/solves.ts <kofem-runner> <part.step>: an installed runner, with the real KoFEM, solves
-// a cantilever of 1000 mm for the stand-in: held at x = 0, 10 kN down at the other end.
+// a cantilever of 1000 mm for the stand-in: held at x = 0, 10 kN down at the other end. Then it builds
+// a part from KCL.
 
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { job, standIn } from "./stand-in.ts";
+import { job, part as partOf, standIn, volumeOf } from "./stand-in.ts";
 
 const [program = "", part = ""] = process.argv.slice(2);
 const step = await Bun.file(part).text();
@@ -20,7 +21,7 @@ async function answerTo(asked: object): Promise<any> {
   for (const end = Date.now() + 90_000; at.ends.length === before; await Bun.sleep(100)) if (Date.now() > end) throw new Error("No answer");
   const how = at.ends.at(-1)!;
   if (how.error) throw new Error(how.error);
-  return how.answer;
+  return how.answer ?? how.built;
 }
 try {
   const steel = { name: "Steel", young: 210_000, poisson: 0.3, density: 7.85e-9 };
@@ -45,6 +46,20 @@ loads:
   console.log(`${mesh.elements} elements, ${at.brought.length} bytes, the end moved ${down} mm`);
   // F l³ / 3 E I for its section of 100 × 100 mm, and what shear adds.
   if (Math.abs(down + 1.92) > 0.03) throw new Error("That is not what a cantilever does");
+
+  const began = Date.now();
+  const block = `@settings(defaultLengthUnit = mm)
+block = startSketchOn(XY)
+  |> startProfile(at = [0, 0])
+  |> line(end = [10, 0])
+  |> line(end = [0, 20])
+  |> line(end = [-10, 0])
+  |> close()
+  |> extrude(length = 30)
+`;
+  await answerTo(partOf(block));
+  console.log(`A block of 10 × 20 × 30 mm is ${volumeOf(at.shape.model)} mm³, ${at.shape.step.length} bytes of STEP, built in ${Date.now() - began} ms`);
+  if (Math.abs(volumeOf(at.shape.model) - 6000) > 0.001) throw new Error("That is not its volume");
 } finally {
   runner.kill();
   await runner.exited;

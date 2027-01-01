@@ -1,71 +1,16 @@
 // The program as it is used, from its commands, against a stand-in for KoFEM OS.
 
-import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "bun:test";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { restsUntil } from "../src/limits.ts";
-import { job, solve, standIn, STEP } from "./stand-in.ts";
-
-const open: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const close of open.splice(0).reverse()) await close();
-});
-
-async function until(isSo: () => unknown, seconds = 8): Promise<void> {
-  for (const end = Date.now() + seconds * 1000; !(await isSo()); await Bun.sleep(20)) if (Date.now() > end) throw new Error(`Waited in vain for ${isSo}`);
-}
-
-function computer(options?: Parameters<typeof standIn>[0]) {
-  const os = standIn(options);
-  const home = mkdtempSync(join(tmpdir(), "runner-test-"));
-  const env = { ...process.env, KOFEM_RUNNER_HOME: home, KOFEM_HEADLESS: join(import.meta.dir, "kofem.ts"), TMPDIR: home, SECRET_OF_THE_USER: "x" };
-  const start = (...args: string[]) => {
-    const program = Bun.spawn([process.execPath, join(import.meta.dir, "../src/main.ts"), ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
-    const said = { text: "" };
-    for (const from of [program.stdout, program.stderr])
-      void (async () => {
-        for await (const bytes of from) said.text += new TextDecoder().decode(bytes);
-      })();
-    return { program, said };
-  };
-  const cli = async (...args: string[]) => {
-    const { program, said } = start(...args);
-    if (args[0] === "login") {
-      // The browser: it follows where the sign-in sends it.
-      const page = () => /^ {2}(http\S+)$/m.exec(said.text)?.[1];
-      await Promise.race([program.exited, until(page)]);
-      if (page()) await fetch(page()!);
-    }
-    const code = await program.exited;
-    await Bun.sleep(20);
-    return { code, text: said.text.trim() };
-  };
-  const run = () => {
-    const { program, said } = start("run");
-    open.push(async () => {
-      program.kill();
-      await program.exited;
-    });
-    return { program, said };
-  };
-  open.push(os.stop, async () => {
-    await cli("logout");
-    rmSync(home, { recursive: true, force: true });
-  });
-  return { ...os, home, cli, run };
-}
-async function inside(options?: Parameters<typeof standIn>[0]) {
-  const it = computer(options);
-  const { code, text } = await it.cli("login", it.address, it.at.code);
-  if (code !== 0) throw new Error(text);
-  return it;
-}
+import { computer, inside, until } from "./computer.ts";
+import { job, solve, STEP } from "./stand-in.ts";
 
 test("the browser lets it in, with a key of its own of which only the public half leaves", async () => {
   const { cli, address, at, home } = computer();
   expect(await cli("status")).toMatchObject({ code: 0, text: expect.stringContaining("Not signed in") });
-  expect((await cli("login", address, at.code)).text).toContain("may now simulate for you");
+  expect((await cli("login", address, at.code)).text).toContain("may now work for you");
   expect(at.joined).toHaveLength(1);
   expect(Object.keys(at.joined[0]!.key).sort()).toEqual(["crv", "kty", "x"]);
   expect((await cli("status")).text).toContain(address);

@@ -23,7 +23,46 @@ export interface Job {
   /** Of a solve: the one of version 1, and the other since. */
   setup?: unknown;
   study?: string;
+  /** Of a build: the version of KCL it is for, and what its parts share, by the assembly. */
+  kcl?: string;
+  engine?: string;
+  dimensions?: Record<string, Record<string, { value: number; unit: string | null }>>;
   limits: { seconds: number; bytes: number };
+}
+
+/** How long the network may be gone before what was made is given up. */
+const GONE = 10 * 60_000;
+
+/** Tries again while the network is gone, or KoFEM OS starts anew. */
+export async function patiently<T>(ask: () => Promise<T>): Promise<T> {
+  const until = Date.now() + GONE;
+  for (let wait = 1000; ; wait = Math.min(2 * wait, 30_000)) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (error instanceof Over || error instanceof Refused || Date.now() > until) throw error;
+      await Bun.sleep(wait);
+    }
+  }
+}
+
+/** KoFEM OS takes 8 MB at once. */
+const PIECE = 8 * 1024 ** 2;
+
+/** What KoFEM OS compares with what arrived there. */
+export interface Brought {
+  sha256: string;
+  bytes: number;
+}
+/** Brings a file piece by piece. */
+export async function bring(file: Blob, send: (from: number, piece: Blob) => Promise<unknown>): Promise<Brought> {
+  const hash = new Bun.CryptoHasher("sha256");
+  for (let from = 0; from < file.size; from += PIECE) {
+    const piece = file.slice(from, from + PIECE);
+    hash.update(await piece.bytes());
+    await patiently(() => send(from, piece));
+  }
+  return { sha256: hash.digest("hex"), bytes: file.size };
 }
 
 const encoder = new TextEncoder();
@@ -37,8 +76,8 @@ export const newKey = async (): Promise<JsonWebKey> => {
 export const publicHalf = ({ kty, crv, x }: JsonWebKey) => ({ kty, crv, x });
 
 /** Proves that this request comes from who has the key: for it alone, once, for a minute. */
-async function sign({ address, id, key }: Pick<Kept, "address" | "key"> & { id: string | null }, path: string, body: string): Promise<string> {
-  const said = { aud: address, ...(id !== null && { iss: id }), iat: Math.floor(Date.now() / 1000), jti: crypto.randomUUID(), path, sha256: hashOf(body) };
+async function sign({ address, id, key }: Pick<Kept, "address" | "key"> & { id: string | null }, path: string, body: string, more: object): Promise<string> {
+  const said = { ...more, aud: address, ...(id !== null && { iss: id }), iat: Math.floor(Date.now() / 1000), jti: crypto.randomUUID(), path, sha256: hashOf(body) };
   const text = `${part({ alg: "EdDSA", typ: "kofem-runner+jwt" })}.${part(said)}`;
   const { kty, crv, x, d } = key;
   const signer = await crypto.subtle.importKey("jwk", { kty, crv, x, d } as JsonWebKey, "Ed25519", false, ["sign"]);
@@ -81,9 +120,9 @@ export function serverOf(me: Omit<Kept, "id"> & { id: string | null }, save: (ac
       await (renewing ??= again().finally(() => (renewing = null)));
     }
   }
-  const signed = async (path: string, said: object, signal?: AbortSignal) => {
+  const signed = async (path: string, said: object, signal?: AbortSignal, more: object = {}) => {
     const body = JSON.stringify(said);
-    return send(path, { method: "POST", body, headers: { "kofem-runner": await sign(me, path, body) }, ...(signal && { signal }) });
+    return send(path, { method: "POST", body, headers: { "kofem-runner": await sign(me, path, body, more) }, ...(signal && { signal }) });
   };
 
   return {
@@ -92,9 +131,10 @@ export function serverOf(me: Omit<Kept, "id"> & { id: string | null }, save: (ac
       if (!answer.ok) throw await refusal(answer);
       return ((await answer.json()) as { id: string }).id;
     },
-    /** The next job, or null after a while without one. */
-    async work(version: string, signal: AbortSignal): Promise<{ job: Job; token: string } | null> {
-      const answer = await signed("/work", { version }, signal);
+    /** The next job, or null after a while without one. `kcl` is the version it builds parts with, null if its
+     *  lock does not hold. That goes with the signature: a KoFEM OS from before runners built refuses a field it does not know. */
+    async work(version: string, kcl: string | null, signal: AbortSignal): Promise<{ job: Job; token: string } | null> {
+      const answer = await signed("/work", { version }, signal, { kcl });
       if (answer.status === 204) return null;
       if (answer.status === 401) throw new Removed(await why(answer));
       if (!answer.ok) throw await refusal(answer);
@@ -111,10 +151,11 @@ export function serverOf(me: Omit<Kept, "id"> & { id: string | null }, save: (ac
       return {
         file: async (what: "step" | "analysis"): Promise<Uint8Array> => (await ask(what, {}, BRINGS)).bytes(),
         stage: (stage?: string) => ask("stage", { method: "POST", body: JSON.stringify({ stage: stage?.slice(0, 200) }) }),
-        piece: (from: number, bytes: Blob) => ask(`result?from=${from}`, { method: "PUT", body: bytes }, BRINGS),
+        piece: (what: "result" | "step" | "model", from: number, bytes: Blob) => ask(`${what}?from=${from}`, { method: "PUT", body: bytes }, BRINGS),
         end: (how: object) => ask("end", { method: "POST", body: JSON.stringify(how) }),
       };
     },
   };
 }
 export type Server = ReturnType<typeof serverOf>;
+export type AtJob = ReturnType<Server["job"]>;

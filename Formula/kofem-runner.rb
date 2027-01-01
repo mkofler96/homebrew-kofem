@@ -1,5 +1,5 @@
 class KofemRunner < Formula
-  desc "Simulates for your KoFEM OS on your own computer"
+  desc "Simulates and builds parts for your KoFEM OS on your own computer"
   homepage "https://github.com/mkofler96/homebrew-kofem"
   url "https://github.com/mkofler96/homebrew-kofem/releases/download/v0.3.0/kofem-runner-0.3.0.tar.gz"
   sha256 "d2a86aec160ba537791f6e04730bbf10694dc7ce72d1ec0414da24767ed1cbe1"
@@ -20,7 +20,9 @@ class KofemRunner < Formula
   end
 
   def install
+    # Version 0.3.0 has no kcl yet.
     libexec.install "src", "kofem"
+    libexec.install "kcl" if File.directory?("kcl")
     resource("bun").stage { libexec.install "bun" }
     (bin/"kofem-runner").write <<~SH
       #!/bin/sh

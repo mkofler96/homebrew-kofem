@@ -1,9 +1,9 @@
-// kofem-runner: KoFEM on this computer, for the simulations of a KoFEM OS.
+// kofem-runner: KoFEM on this computer, for the simulations and parts of a KoFEM OS.
 
 import { hostname } from "node:os";
 import { isAsked, signIn } from "./access.ts";
 import { Refused, SignedOut } from "./errors.ts";
-import { forget, isDoing, isPaused, isTried, keep, kept, pause, resume } from "./kept.ts";
+import { forget, isDoing, isPaused, isTried, keep, kept, pause, resume, whyNoBuilds } from "./kept.ts";
 import { limit, limits, told } from "./limits.ts";
 import { run } from "./run.ts";
 import { newKey, serverOf } from "./server.ts";
@@ -14,10 +14,10 @@ const HELP = `kofem-runner ${VERSION.runner}, with KoFEM ${VERSION.kofem}
   login <address> <code>  let this computer in; both are under People and agents in KoFEM OS
   login                   sign in again
   status                  what it is doing
-  pause, resume           take no new simulation, or again
+  pause, resume           take no new work, or again
   limit                   what it may take of this computer: limit memory 6, limit hours 20-7
   logout                  forget KoFEM OS here
-  run                     simulate, until it is stopped
+  run                     do what there is to do, until it is stopped
 
 To have it run always: brew services start kofem-runner`;
 
@@ -54,13 +54,15 @@ async function login(to: string | undefined, code: string | undefined): Promise<
   let now = access;
   const id = await serverOf({ ...me, id: null }, async (renewed) => void (now = renewed), isIn?.token).join(code!, VERSION.kofem);
   await keep({ ...me, access: now, id });
-  console.log(`${name} may now simulate for you.${isDoing() === null ? " Start it with: brew services start kofem-runner" : ""}`);
+  console.log(`${name} may now work for you.${isDoing() === null ? " Start it with: brew services start kofem-runner" : ""}`);
 }
 
 async function status(): Promise<void> {
   const me = await kept();
   console.log(me === null ? "Not signed in." : `${me.name}, for ${me.address}`);
   console.log(isDoing() ?? `Not running${isPaused() ? ", and paused" : ""}. Start it with: brew services start kofem-runner`);
+  const why = whyNoBuilds();
+  if (isDoing() !== null && why !== null) console.log(`It builds no parts, only simulates: ${why}`);
   console.log(told(limits()));
 }
 
